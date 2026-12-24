@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PLAYER
+  ADMIN
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  CRITICAL
+}
+
+enum ReportStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum XpReason {
+  GAME_PUBLISHED
+  REPORT_SUBMITTED
+  DAILY_FIRST_REPORT
+  REPORT_APPROVED_LOW
+  REPORT_APPROVED_MEDIUM
+  REPORT_APPROVED_CRITICAL
+  REPORT_REVIEWED
+}
+
+enum BadgeMetric {
+  REPORTS_SUBMITTED
+  GAMES_PUBLISHED
+  CRITICAL_REPORTS_APPROVED
+  REPORTS_APPROVED
+  DISTINCT_GAMES_REPORTED
+  STREAK_DAYS
+  REPORTS_REVIEWED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(PLAYER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  games           Game[]
+  bugReports      BugReport[] @relation("ReporterReports")
+  reviewedReports BugReport[] @relation("ReviewerReports")
+  xpLogs          XpLog[]
+  userBadges      UserBadge[]
+}
+
+model Game {
+  id          String   @id @default(cuid())
+  title       String
+  genre       String
+  description String
+  playUrl     String
+  isPublished Boolean  @default(true)
+  authorId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  bugReports BugReport[]
+
+  @@index([authorId])
+  @@index([genre])
+  @@index([isPublished, createdAt])
+}
+
+model BugReport {
+  id                String       @id @default(cuid())
+  title             String
+  steps             String
+  suggestedSeverity Severity
+  finalSeverity     Severity?
+  status            ReportStatus @default(PENDING)
+  rejectionReason   String?
+  reviewedAt        DateTime?
+  gameId            String
+  reporterId        String
+  reviewerId        String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  game     Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  reporter User  @relation("ReporterReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("ReviewerReports", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([gameId])
+  @@index([reporterId, createdAt])
+  @@index([reviewerId, reviewedAt])
+  @@index([status])
+}
+
+model XpLog {
+  id        String   @id @default(cuid())
+  amount    Int
+  reason    XpReason
+  sourceId  String
+  seen      Boolean  @default(false)
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reason, sourceId])
+  @@index([userId, createdAt])
+  @@index([userId, seen])
+  @@index([createdAt])
+}
+
+model Badge {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String
+  icon        String
+  metric      BadgeMetric
+  target      Int
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  userBadges UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+  seen     Boolean  @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@index([userId, seen])
+}
